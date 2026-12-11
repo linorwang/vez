@@ -1,6 +1,6 @@
 # vez
 
-用 Go 编写的单二进制工具：一次性命令与常驻模式通过子命令区分（`vez run` 以前台方式常驻，进程托管交给 systemd / Windows 服务管理器，不自行做 daemon 化）。当前处于骨架阶段：统一配置与结构化日志、信号驱动的优雅退出，零第三方依赖。
+用 Go 编写的单二进制工具：一次性命令与常驻模式通过子命令区分（`vez run` 以前台方式常驻，进程托管交给 systemd / Windows 服务管理器，不自行做 daemon 化）。当前处于骨架阶段：CLI 基于 cobra，日志与配置基于标准库 `log/slog`，信号驱动优雅退出。
 
 ## 环境要求
 
@@ -36,7 +36,7 @@ go build -o bin/vez.exe ./cmd/vez
 ### 命令行规范
 
 - **子命令**：不带横杠的单词，如 `run`、`version`、`help`
-- **选项**：一律注册到 `flag.FlagSet`，长选项 `--xxx` 与短选项 `-x` 成对提供
+- **选项**：通过 cobra/pflag 注册到对应命令，长选项 `--xxx` 与短选项 `-x` 成对提供
 - **输出流**：帮助与正常结果写 stdout；用法错误写 stderr
 - **退出码**：`0` 成功，`2` 用法错误（未知命令/选项、非法参数）
 
@@ -48,6 +48,7 @@ go build -o bin/vez.exe ./cmd/vez
 | `vez -v`，`vez --version` | 查看版本信息 |
 | `vez help` | 查看根帮助（子命令形式） |
 | `vez version` | 查看版本信息（子命令形式），支持 `-h/--help` |
+| `vez completion <shell>` | 生成 shell 自动补全脚本（cobra 内置，支持 bash/zsh/fish/powershell） |
 | `vez run` | 进入常驻模式，支持下列选项 |
 | `vez run -h`，`vez run --help` | 查看 run 的帮助 |
 | `vez run -l <level>`，`vez run --log-level <level>` | 覆盖日志级别：`DEBUG`/`INFO`/`WARN`/`ERROR` |
@@ -62,7 +63,8 @@ go build -o bin/vez.exe ./cmd/vez
 
 ```text
 $ vez run --log-level BOGUS
-invalid value "BOGUS" for --log-level (-l): slog: level string "BOGUS": unknown name
+Error: invalid argument "BOGUS" for "-l, --log-level" flag: slog: level string "BOGUS": unknown name
+run 'vez help' for usage
 ```
 
 ### 常驻模式：vez run
@@ -112,8 +114,8 @@ go test ./...    # 单元测试
 
 ## 设计约定
 
-- **手工依赖装配，不使用 DI 框架**：所有组件在 `cmd/vez/main.go` 中通过构造函数显式组装，依赖流向可读；业务包内部不创建全局单例。
-- **零第三方依赖**：子命令基于标准库 `flag`，日志基于 `log/slog`，待子命令或协议复杂度上来后再评估 cobra 等框架。
+- **手工依赖装配，不使用 DI 框架**：所有组件在 `cmd/vez` 各子命令（当前为 `run.go`）中通过构造函数显式组装，依赖流向可读；业务包内部不创建全局单例。
+- **依赖克制**：CLI 基于 cobra/pflag 管理子命令与选项，日志与配置基于标准库 `log/slog`；引入第三方库前需说明标准库方案为何不够，新增依赖须同步更新本节。
 - **接口与实现分离**：常驻逻辑实现 `lifecycle.Service` 接口，未来在 `run` 内接入通信层（HTTP / Named Pipe）时不影响进程生命周期管理。
 - **单二进制、前台常驻**：不自行做 Unix daemon 化，托管职责交给外部服务管理器。
 
