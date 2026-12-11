@@ -16,11 +16,13 @@ type Config struct {
 // Load 从环境变量加载配置，缺省值在这里集中维护。
 func Load() Config {
 	return Config{
-		LogLevel: parseLevel(os.Getenv("VEZ_LOG_LEVEL"), slog.LevelInfo),
+		LogLevel: ParseLevel(os.Getenv("VEZ_LOG_LEVEL"), slog.LevelInfo),
 	}
 }
 
-func parseLevel(s string, fallback slog.Level) slog.Level {
+// ParseLevel 解析日志级别字符串，失败时返回 fallback。
+// 环境变量与命令行 --log-level 选项共用这一套解析逻辑。
+func ParseLevel(s string, fallback slog.Level) slog.Level {
 	var lvl slog.Level
 	if err := lvl.UnmarshalText([]byte(s)); err != nil {
 		return fallback

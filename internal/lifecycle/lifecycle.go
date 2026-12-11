@@ -1,6 +1,8 @@
-// Package daemon 管理常驻进程的生命周期：
+// Package lifecycle 管理常驻进程的生命周期：
 // 把系统信号转换为 context 取消，并驱动 Service 优雅退出。
-package daemon
+// 进程本身以前台方式运行，托管职责交给外部服务管理器
+// （Linux systemd / Windows 服务管理器），不自行做 daemon 化。
+package lifecycle
 
 import (
 	"context"
@@ -25,14 +27,14 @@ func Run(log *slog.Logger, svc Service) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	log.Info("daemon starting")
+	log.Info("resident mode starting")
 	err := svc.Run(ctx)
 
 	if err == nil || errors.Is(err, context.Canceled) {
-		log.Info("daemon stopped")
+		log.Info("process stopped")
 		return 0
 	}
 
-	log.Error("daemon stopped with error", slog.Any("err", err))
+	log.Error("process stopped with error", slog.Any("err", err))
 	return 1
 }
