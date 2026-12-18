@@ -27,6 +27,12 @@ func Run(log *slog.Logger, svc Service) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	return run(ctx, log, svc)
+}
+
+// run 用给定 ctx 驱动 svc 并把结果映射为退出码，是与信号监听解耦的可测内核：
+// 测试只需传入可自行取消的 context，不必向进程发送真实信号。
+func run(ctx context.Context, log *slog.Logger, svc Service) int {
 	log.Info("resident mode starting")
 	err := svc.Run(ctx)
 

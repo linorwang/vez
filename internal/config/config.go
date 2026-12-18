@@ -1,5 +1,7 @@
-// Package config 负责加载运行配置。
-// 第一版只支持环境变量，后续可扩展为配置文件 + 环境变量覆盖。
+// Package config 负责加载运行配置，分为两条互不依赖的路径：
+// Load 从环境变量读取进程级配置（如日志级别）；LoadFile 严格解析 JSON 作业文件。
+// 本包只持有配置侧 DTO 与校验逻辑，不依赖 service；
+// JSON 到 service.JobSpec 的映射在 cmd/vez 装配处完成，保持依赖方向单向。
 package config
 
 import (

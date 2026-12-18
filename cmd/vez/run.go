@@ -3,6 +3,7 @@ package main
 
 import (
 	"log/slog"
+	"os"
 
 	"github.com/spf13/cobra"
 
@@ -42,6 +43,9 @@ func (v *logLevelValue) Type() string {
 
 var runLogLevel logLevelValue
 
+// runConfigPath 承载 --config/-c；为空时回退到环境变量 VEZ_CONFIG。
+var runConfigPath string
+
 var runCmd = &cobra.Command{
 	Use:   "run",
 	Short: "start in resident mode (foreground)",
@@ -56,7 +60,16 @@ var runCmd = &cobra.Command{
 		}
 		log := logging.New(cfg.LogLevel, "vez")
 
-		svc := service.New(log)
+		src, err := buildServiceOptions(log)
+		if err != nil {
+			return &exitError{code: 1}
+		}
+
+		var opts []service.Option
+		if src != nil {
+			opts = append(opts, service.WithSource(src))
+		}
+		svc := service.New(log, opts...)
 		code := lifecycle.Run(log, svc)
 		if code != 0 {
 			return &exitError{code: code}
@@ -65,7 +78,53 @@ var runCmd = &cobra.Command{
 	},
 }
 
+// buildServiceOptions 根据配置文件决定任务来源。
+// 显式 --config 优先；未传时宽容回退到 VEZ_CONFIG；两者都没有则返回 nil，
+// 由 service.New 装配默认心跳来源。
+// 配置文件存在但非法属于运行期错误，记录后返回错误以退出码 1 结束，不静默回退。
+func buildServiceOptions(log *slog.Logger) (service.Source, error) {
+	path := runConfigPath
+	if path == "" {
+		path = os.Getenv("VEZ_CONFIG")
+	}
+	if path == "" {
+		return nil, nil
+	}
+
+	file, err := config.LoadFile(path)
+	if err != nil {
+		log.Error("load config failed", slog.Any("err", err))
+		return nil, err
+	}
+
+	specs := make([]service.JobSpec, 0, len(file.Jobs))
+	for _, job := range file.Jobs {
+		interval, err := job.IntervalDuration()
+		if err != nil {
+			log.Error("invalid job interval", slog.String("job", job.Name), slog.Any("err", err))
+			return nil, err
+		}
+		timeout, err := job.TimeoutDuration()
+		if err != nil {
+			log.Error("invalid job timeout", slog.String("job", job.Name), slog.Any("err", err))
+			return nil, err
+		}
+		specs = append(specs, service.JobSpec{
+			Name:     job.Name,
+			Interval: interval,
+			Timeout:  timeout,
+			Command:  job.Command,
+			Args:     job.Args,
+			WorkDir:  job.WorkDir,
+		})
+	}
+
+	log.Info("scheduler source loaded", slog.Int("jobs", len(specs)), slog.String("config", path))
+	return service.NewSchedulerSource(log, specs), nil
+}
+
 func init() {
 	runCmd.Flags().VarP(&runLogLevel, "log-level", "l", "override log level: DEBUG/INFO/WARN/ERROR")
+	runCmd.Flags().StringVarP(&runConfigPath, "config", "c", "", "path to JSON job config file (env: VEZ_CONFIG)")
 	rootCmd.AddCommand(runCmd)
 }
